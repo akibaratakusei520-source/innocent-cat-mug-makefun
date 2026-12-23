@@ -1,72 +1,69 @@
-"""A very innocent cat, a toppled mug, and a trail of coffee paw prints."""
-import os
-from PIL import Image, ImageDraw
+"""Clearly innocent cat beside a toppled mug; pure-stdlib PNG."""
+import os, struct, zlib
 
-W = 1024
-img = Image.new("RGB", (W, W), (250, 238, 214))
-d = ImageDraw.Draw(img, "RGBA")
+W = 1024  # square entry image
+px = bytearray(W * W * 3)
 
-# room: wall, floor, rug, window light
-d.rectangle([0, 700, W, W], fill=(196, 141, 96))
-for y in range(730, W, 72):
-    d.line([0, y, W, y], fill=(172, 118, 76), width=5)
-d.ellipse([90, 760, 940, 1010], fill=(238, 199, 160))
-d.ellipse([150, 790, 880, 980], outline=(214, 154, 105), width=8)
-d.rounded_rectangle([700, 70, 960, 360], 24, fill=(190, 224, 238), outline=(255, 255, 255), width=14)
-d.line([830, 70, 830, 360], fill=(255, 255, 255), width=10)
-d.ellipse([760, 110, 850, 200], fill=(255, 226, 130))
+def setp(x, y, c):
+    if 0 <= x < W and 0 <= y < W:
+        i = (y * W + x) * 3
+        px[i:i+3] = bytes(c)
 
-# coffee spill first, so cat and mug sit on top of it
-d.ellipse([470, 830, 930, 950], fill=(92, 52, 28))
-d.ellipse([560, 800, 860, 905], fill=(116, 68, 36))
-for box in ([880, 900, 970, 950], [430, 880, 520, 925], [720, 925, 800, 965]):
-    d.ellipse(box, fill=(92, 52, 28))
+def rect(x0, y0, x1, y1, c):
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            setp(x, y, c)
 
-# tail curling behind the cat, tip up like a question mark
-d.arc([90, 430, 420, 820], start=95, end=330, fill=(238, 132, 52), width=58)
-d.ellipse([118, 452, 205, 545], fill=(255, 244, 224))
+def ellipse(cx, cy, rx, ry, c):
+    for y in range(cy - ry, cy + ry):
+        for x in range(cx - rx, cx + rx):
+            if ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1:
+                setp(x, y, c)
 
-# body: a calm, upright orange tabby
-d.ellipse([210, 470, 590, 900], fill=(246, 150, 62))
-d.ellipse([300, 590, 505, 880], fill=(255, 226, 184))
-for x in (255, 315, 500, 545):
-    d.line([x, 540, x - 18, 650], fill=(205, 105, 38), width=16)
-# front paws placed neatly together, one with a coffee paw-print trail
-d.ellipse([300, 845, 405, 915], fill=(255, 226, 184))
-d.ellipse([405, 845, 510, 915], fill=(255, 226, 184))
-for cx, cy in ((545, 905), (610, 880), (665, 905)):
-    d.ellipse([cx, cy, cx + 42, cy + 30], fill=(92, 52, 28))
-    for dx in (-8, 12, 32):
-        d.ellipse([cx + dx, cy - 20, cx + dx + 16, cy - 4], fill=(92, 52, 28))
+def tri(p1, p2, p3, c):
+    xs = [p[0] for p in (p1, p2, p3)]; ys = [p[1] for p in (p1, p2, p3)]
+    def sign(a, b, q):
+        return (q[0] - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (q[1] - b[1])
+    for y in range(min(ys), max(ys)):
+        for x in range(min(xs), max(xs)):
+            d1, d2, d3 = sign(p1, p2, (x, y)), sign(p2, p3, (x, y)), sign(p3, p1, (x, y))
+            if not ((d1 < 0 or d2 < 0 or d3 < 0) and (d1 > 0 or d2 > 0 or d3 > 0)):
+                setp(x, y, c)
 
-# head with ears, wide innocent eyes staring straight at the viewer
-d.polygon([(245, 330), (285, 165), (390, 285)], fill=(246, 150, 62))
-d.polygon([(475, 285), (580, 165), (620, 330)], fill=(246, 150, 62))
-d.polygon([(278, 300), (300, 215), (355, 278)], fill=(250, 190, 175))
-d.polygon([(512, 278), (567, 215), (590, 300)], fill=(250, 190, 175))
-d.ellipse([215, 250, 650, 640], fill=(250, 166, 78))
-for x in (365, 432, 498):
-    d.line([x, 275, x, 345], fill=(205, 105, 38), width=15)
-d.ellipse([300, 470, 565, 625], fill=(255, 232, 196))
-for cx in (350, 515):
-    d.ellipse([cx - 52, 375, cx + 52, 485], fill=(255, 255, 255))
-    d.ellipse([cx - 30, 395, cx + 30, 470], fill=(64, 145, 92))
-    d.ellipse([cx - 13, 405, cx + 13, 462], fill=(25, 25, 25))
-    d.ellipse([cx - 20, 402, cx - 2, 424], fill=(255, 255, 255))
-d.polygon([(415, 505), (450, 505), (432, 530)], fill=(232, 110, 125))
-d.arc([375, 505, 432, 565], start=15, end=165, fill=(120, 70, 45), width=7)
-d.arc([432, 505, 490, 565], start=15, end=165, fill=(120, 70, 45), width=7)
-for y, dy in ((500, -18), (535, 0), (570, 18)):
-    d.line([300, y, 150, y + dy], fill=(255, 255, 255), width=6)
-    d.line([565, y, 715, y + dy], fill=(255, 255, 255), width=6)
+rect(0, 0, W, W, (250, 238, 214))
+rect(0, 700, W, W, (196, 141, 96))
+ellipse(515, 885, 425, 125, (238, 199, 160))
+rect(700, 70, 960, 360, (190, 224, 238))
+ellipse(805, 155, 45, 45, (255, 226, 130))
+ellipse(700, 890, 230, 60, (92, 52, 28))          # coffee spill
+ellipse(400, 685, 190, 215, (246, 150, 62))       # body
+ellipse(402, 735, 102, 145, (255, 226, 184))
+ellipse(352, 880, 52, 35, (255, 226, 184))        # paws
+ellipse(457, 880, 52, 35, (255, 226, 184))
+for cx, cy in ((566, 920), (631, 895), (686, 920)):
+    ellipse(cx, cy, 21, 15, (92, 52, 28))         # paw prints
+tri((245, 330), (285, 165), (390, 285), (246, 150, 62))   # ears
+tri((475, 285), (580, 165), (620, 330), (246, 150, 62))
+ellipse(432, 445, 217, 195, (250, 166, 78))       # head
+ellipse(432, 547, 132, 77, (255, 232, 196))
+for cx in (350, 515):                              # wide innocent eyes
+    ellipse(cx, 430, 52, 55, (255, 255, 255))
+    ellipse(cx, 432, 30, 37, (64, 145, 92))
+    ellipse(cx, 433, 13, 28, (25, 25, 25))
+    ellipse(cx - 11, 413, 9, 11, (255, 255, 255))
+tri((415, 505), (450, 505), (432, 530), (232, 110, 125))  # nose
+rect(640, 720, 905, 855, (54, 132, 168))          # toppled mug
+ellipse(682, 787, 42, 67, (92, 52, 28))
+ellipse(787, 785, 42, 27, (255, 255, 255))
 
-# the knocked-over mug on its side, handle up, coffee pouring out
-d.rounded_rectangle([640, 720, 905, 855], 42, fill=(54, 132, 168))
-d.ellipse([640, 720, 725, 855], fill=(38, 105, 138))
-d.ellipse([658, 742, 708, 833], fill=(92, 52, 28))
-d.arc([745, 640, 905, 770], start=180, end=360, fill=(54, 132, 168), width=34)
-d.ellipse([745, 758, 830, 812], fill=(255, 255, 255))
-d.ellipse([768, 770, 808, 800], fill=(250, 166, 78))
-
+raw = b"".join(b"\x00" + bytes(px[y * W * 3:(y + 1) * W * 3]) for y in range(W))
+def chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+png = (b"\x89PNG\r\n\x1a\n"
+       + chunk(b"IHDR", struct.pack(">IIBBBBB", W, W, 8, 2, 0, 0, 0))
+       + chunk(b"IDAT", zlib.compress(raw, 6))
+       + chunk(b"IEND", b""))
 os.makedirs("/output", exist_ok=True)
-img.save("/output/entry.png")
+with open("/output/entry.png", "wb") as f:
+    f.write(png)
+os.chmod("/output/entry.png", 0o644)
